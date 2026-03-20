@@ -40,17 +40,49 @@ var fetch_1 = require("@libs/fetch");
 var filterInputs_1 = require("@libs/filterInputs");
 var defaultCover_1 = require("@libs/defaultCover");
 var novelStatus_1 = require("@libs/novelStatus");
-// API endpoints (مؤكدة من Network):
-// GET  /api/novels?page=1&limit=20&search=...     ← قائمة / بحث
-// GET  /api/chapters/{novel._id}/{chapterNumber}  ← نص الفصل
+
 var SITE = 'https://www.realmnovel.com';
+
+// ══════════════════════════════════════════
+// App Spoofing: نقلد headers التطبيق الرسمي
+// لجلب الفصول كاملة بدون قطع
+// ══════════════════════════════════════════
+var APP_HEADERS = {
+    'User-Agent': 'Realm-Novel-App/2.0 (Android; Mobile)',
+    'Accept': 'application/json',
+    'Accept-Language': 'ar',
+    'x-requested-with': 'com.realmnovel.app',
+    'Origin': SITE,
+    'Referer': SITE + '/',
+};
+
+function apiFetch(url) {
+    return (0, fetch_1.fetchApi)(url, { headers: APP_HEADERS });
+}
+
+// ══════════════════════════════════════════
+// تنظيف محتوى الفصل
+// ══════════════════════════════════════════
+function cleanContent(content) {
+    return content
+        .replace(/^[\s\S]*?جدول المحتويات[\s\S]*?\n/, '')
+        .replace(/\(مفتاح الاختصار[\s\S]*$/, '')
+        .replace(/\n?يمكنك اكمال باقي الفصول[\s\S]*$/i, '')
+        .replace(/حقوق الملكية محفوظة[\s\S]*?شكرًا لمن يقرأ في موقعنا\.\s*/g, '')
+        .replace(/حقوق \$\$[\s\S]*?-!!\-\s*/g, '')
+        .replace(/تابع القراءة في التطبيق[\s\S]*$/i, '')
+        .replace(/للاستمرار في القراءة[\s\S]*$/i, '')
+        .replace(/اكمل القراءة في[\s\S]*$/i, '')
+        .trim();
+}
+
 var RealmNovel = /** @class */ (function () {
     function RealmNovel() {
         this.id = 'realmnovel';
         this.name = 'عالم الروايات';
         this.icon = 'src/ar/realmnovel/icon.png';
         this.site = SITE;
-        this.version = '1.0.4';
+        this.version = '1.0.5';
         this.filters = {
             status: {
                 label: 'الحالة',
@@ -64,11 +96,11 @@ var RealmNovel = /** @class */ (function () {
             },
         };
         this.resolveUrl = function (path) {
-            // نزيل |{_id} من المسار عند فتحه في المتصفح
             var clean = path.replace(/\|[a-f0-9]+/gi, '');
             return "".concat(SITE).concat(clean.startsWith('/') ? '' : '/').concat(clean);
         };
     }
+
     // ══════════════════════════════════════════
     // 1. قائمة الروايات
     // ══════════════════════════════════════════
@@ -82,7 +114,7 @@ var RealmNovel = /** @class */ (function () {
                     case 0:
                         status = ((_c = filters === null || filters === void 0 ? void 0 : filters.status) === null || _c === void 0 ? void 0 : _c.value) || '';
                         statusQ = status ? "&completionStatus=".concat(encodeURIComponent(status)) : '';
-                        return [4 /*yield*/, (0, fetch_1.fetchApi)("".concat(SITE, "/api/novels?page=").concat(pageNo, "&limit=20").concat(statusQ))];
+                        return [4 /*yield*/, apiFetch("".concat(SITE, "/api/novels?page=").concat(pageNo, "&limit=20").concat(statusQ))];
                     case 1:
                         res = _d.sent();
                         return [4 /*yield*/, res.json()];
@@ -92,7 +124,6 @@ var RealmNovel = /** @class */ (function () {
                                 var _a;
                                 return ({
                                     name: ((_a = n.title) === null || _a === void 0 ? void 0 : _a.trim()) || 'بدون عنوان',
-                                    // نخزن _id بعد | لنستخدمه في الفصول
                                     path: "/novel/".concat(n.slug, "|").concat(n._id),
                                     cover: n.cover ? "".concat(SITE).concat(n.cover) : defaultCover_1.defaultCover,
                                 });
@@ -101,6 +132,7 @@ var RealmNovel = /** @class */ (function () {
             });
         });
     };
+
     // ══════════════════════════════════════════
     // 2. بيانات الرواية + الفصول
     // ══════════════════════════════════════════
@@ -118,7 +150,7 @@ var RealmNovel = /** @class */ (function () {
                         _e.label = 1;
                     case 1:
                         _e.trys.push([1, 5, , 6]);
-                        return [4 /*yield*/, (0, fetch_1.fetchApi)("".concat(SITE, "/api/novels/").concat(novelId))];
+                        return [4 /*yield*/, apiFetch("".concat(SITE, "/api/novels/").concat(novelId))];
                     case 2:
                         r = _e.sent();
                         if (!r.ok) return [3 /*break*/, 4];
@@ -133,7 +165,7 @@ var RealmNovel = /** @class */ (function () {
                     case 6:
                         if (!!(nData === null || nData === void 0 ? void 0 : nData.title)) return [3 /*break*/, 9];
                         q = encodeURIComponent(slug.replace(/-/g, ' '));
-                        return [4 /*yield*/, (0, fetch_1.fetchApi)("".concat(SITE, "/api/novels?page=1&limit=20&search=").concat(q))];
+                        return [4 /*yield*/, apiFetch("".concat(SITE, "/api/novels?page=1&limit=20&search=").concat(q))];
                     case 7:
                         r = _e.sent();
                         return [4 /*yield*/, r.json()];
@@ -170,6 +202,7 @@ var RealmNovel = /** @class */ (function () {
             });
         });
     };
+
     // ══════════════════════════════════════════
     // 3. نص الفصل
     // ══════════════════════════════════════════
@@ -184,7 +217,7 @@ var RealmNovel = /** @class */ (function () {
                         chapterNum = (m === null || m === void 0 ? void 0 : m[2]) || '';
                         if (!novelId || !chapterNum)
                             return [2 /*return*/, ''];
-                        return [4 /*yield*/, (0, fetch_1.fetchApi)("".concat(SITE, "/api/chapters/").concat(novelId, "/").concat(chapterNum))];
+                        return [4 /*yield*/, apiFetch("".concat(SITE, "/api/chapters/").concat(novelId, "/").concat(chapterNum))];
                     case 1:
                         res = _a.sent();
                         return [4 /*yield*/, res.json()];
@@ -193,14 +226,9 @@ var RealmNovel = /** @class */ (function () {
                         content = json.content || '';
                         if (!content)
                             return [2 /*return*/, ''];
-                        // تنظيف المحتوى:
-                        // 1. إزالة سطر التنقل في أول وآخر النص
-                        content = content
-                            .replace(/^[\s\S]*?جدول المحتويات[\s\S]*?\n/, '') // header
-                            .replace(/\(مفتاح الاختصار[\s\S]*$/, '') // footer
-                            .trim();
+                        content = cleanContent(content);
                         paragraphs = content
-                            .split(/\r?\r?\n/)
+                            .split(/\r?\n/)
                             .map(function (p) { return p.trim(); })
                             .filter(function (p) { return p.length > 0; });
                         return [2 /*return*/, paragraphs.map(function (p) { return "<p>".concat(p, "</p>"); }).join('\n')];
@@ -208,6 +236,7 @@ var RealmNovel = /** @class */ (function () {
             });
         });
     };
+
     // ══════════════════════════════════════════
     // 4. البحث
     // ══════════════════════════════════════════
@@ -218,7 +247,7 @@ var RealmNovel = /** @class */ (function () {
                 switch (_a.label) {
                     case 0:
                         q = encodeURIComponent(searchTerm);
-                        return [4 /*yield*/, (0, fetch_1.fetchApi)("".concat(SITE, "/api/novels?page=").concat(pageNo, "&limit=20&search=").concat(q))];
+                        return [4 /*yield*/, apiFetch("".concat(SITE, "/api/novels?page=").concat(pageNo, "&limit=20&search=").concat(q))];
                     case 1:
                         res = _a.sent();
                         return [4 /*yield*/, res.json()];
@@ -236,6 +265,7 @@ var RealmNovel = /** @class */ (function () {
             });
         });
     };
+
     RealmNovel.prototype.mapStatus = function (s) {
         if (!s)
             return novelStatus_1.NovelStatus.Unknown;
@@ -247,6 +277,7 @@ var RealmNovel = /** @class */ (function () {
             return novelStatus_1.NovelStatus.OnHiatus;
         return novelStatus_1.NovelStatus.Unknown;
     };
+
     return RealmNovel;
 }());
 exports.default = new RealmNovel();
